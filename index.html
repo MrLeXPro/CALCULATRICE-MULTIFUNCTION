@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CalcPro — Calculatrice & Convertisseur</title>
+
+  <!-- Polices Google : Inter (texte), JetBrains Mono (chiffres/code), Orbitron (titre) -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+
+  <!-- Bootstrap 5.3 — grille responsive + utilitaires flex -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- math.js 12.4 — bibliothèque de calcul (évalue les expressions, fonctions sci, conversions) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.0/math.min.js"></script>
+
+  <!-- Styles de l'application -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ===== TITRE PRINCIPAL ===== -->
+  <div class="app-title">CalcPro — Calculatrice &amp; Convertisseur</div>
+
+  <!-- ===== BARRE D'ONGLETS (sticky) ===== -->
+  <div class="tab-bar" id="tabBar">
+    <button class="tab-btn active" onclick="switchTab(0)">Classique</button>
+    <button class="tab-btn" onclick="switchTab(1)">Scientifique</button>
+    <button class="tab-btn" onclick="switchTab(2)">Bases</button>
+    <button class="tab-btn" onclick="switchTab(3)">Unités</button>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- MODE 1 : CALCULATRICE CLASSIQUE                       -->
+  <!-- ===================================================== -->
+  <div class="mode active" id="mode0">
+    <div class="calc-card">
+
+      <!-- Écran : expression en cours (haut) + résultat (bas) -->
+      <div class="display-wrap">
+        <div class="display-expr" id="c-expr"></div>
+        <div class="display-result mono" id="c-result">0</div>
+      </div>
+
+      <!-- Grille 4 colonnes : AC / +/- / % / ÷ / chiffres / = -->
+      <div class="btn-grid btn-grid-4">
+        <button class="cb sp" onclick="cCalc('AC')">AC</button>
+        <button class="cb sp" onclick="cCalc('+/-')">+/−</button>
+        <button class="cb sp" onclick="cCalc('%')">%</button>
+        <button class="cb op" onclick="cCalc('/')">÷</button>
+
+        <button class="cb" onclick="cCalc('7')">7</button>
+        <button class="cb" onclick="cCalc('8')">8</button>
+        <button class="cb" onclick="cCalc('9')">9</button>
+        <button class="cb op" onclick="cCalc('*')">×</button>
+
+        <button class="cb" onclick="cCalc('4')">4</button>
+        <button class="cb" onclick="cCalc('5')">5</button>
+        <button class="cb" onclick="cCalc('6')">6</button>
+        <button class="cb op" onclick="cCalc('-')">−</button>
+
+        <button class="cb" onclick="cCalc('1')">1</button>
+        <button class="cb" onclick="cCalc('2')">2</button>
+        <button class="cb" onclick="cCalc('3')">3</button>
+        <button class="cb op" onclick="cCalc('+')">+</button>
+
+        <button class="cb span2" onclick="cCalc('0')">0</button>
+        <button class="cb" onclick="cCalc('.')">.</button>
+        <button class="cb eq" onclick="cCalc('=')">=</button>
+
+        <button class="cb sp span2" onclick="cCalc('backspace')">⌫</button>
+      </div>
+    </div>
+
+    <!-- Historique des 10 dernières opérations -->
+    <div class="history-wrap">
+      <div class="history-title">Historique</div>
+      <div class="history-list" id="c-history"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- MODE 2 : CALCULATRICE SCIENTIFIQUE                    -->
+  <!-- ===================================================== -->
+  <div class="mode" id="mode1">
+    <div class="calc-card" style="max-width:520px">
+
+      <!-- Barre supérieure : indicateur mémoire + bascule RAD/DEG -->
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="mem-indicator" id="s-mem-ind"></div>
+        <div class="rad-deg-toggle">
+          <button id="btn-deg" onclick="setAngle('deg')" class="active">DEG</button>
+          <button id="btn-rad" onclick="setAngle('rad')">RAD</button>
+        </div>
+      </div>
+
+      <!-- Écran scientifique -->
+      <div class="display-wrap">
+        <div class="display-expr" id="s-expr"></div>
+        <div class="display-result mono" id="s-result">0</div>
+      </div>
+
+      <!-- Ligne mémoire : MC MS MR M+ M- -->
+      <div class="btn-grid" style="grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px">
+        <button class="cb mem" onclick="sCalc('MC')">MC</button>
+        <button class="cb mem" onclick="sCalc('MS')">MS</button>
+        <button class="cb mem" onclick="sCalc('MR')">MR</button>
+        <button class="cb mem" onclick="sCalc('M+')">M+</button>
+        <button class="cb mem" onclick="sCalc('M-')">M−</button>
+      </div>
+
+      <!-- Fonctions trigonométriques directes -->
+      <div class="btn-grid btn-grid-5" style="gap:6px;margin-bottom:6px">
+        <button class="cb sm sp" onclick="sCalc('sin')">sin</button>
+        <button class="cb sm sp" onclick="sCalc('cos')">cos</button>
+        <button class="cb sm sp" onclick="sCalc('tan')">tan</button>
+        <button class="cb sm sp" onclick="sCalc('asin')">sin⁻¹</button>
+        <button class="cb sm sp" onclick="sCalc('acos')">cos⁻¹</button>
+      </div>
+
+      <!-- Fonctions logarithmiques + racines -->
+      <div class="btn-grid btn-grid-5" style="gap:6px;margin-bottom:6px">
+        <button class="cb sm sp" onclick="sCalc('atan')">tan⁻¹</button>
+        <button class="cb sm sp" onclick="sCalc('log')">log</button>
+        <button class="cb sm sp" onclick="sCalc('ln')">ln</button>
+        <button class="cb sm sp" onclick="sCalc('sqrt')">√x</button>
+        <button class="cb sm sp" onclick="sCalc('cbrt')">∛x</button>
+      </div>
+
+      <!-- Puissances + factorielle + valeur absolue -->
+      <div class="btn-grid btn-grid-5" style="gap:6px;margin-bottom:6px">
+        <button class="cb sm sp" onclick="sCalc('sq')">x²</button>
+        <button class="cb sm sp" onclick="sCalc('cube')">x³</button>
+        <button class="cb sm sp" onclick="sCalc('pow')">xʸ</button>
+        <button class="cb sm sp" onclick="sCalc('fact')">n!</button>
+        <button class="cb sm sp" onclick="sCalc('abs')">|x|</button>
+      </div>
+
+      <!-- Constantes + parenthèses + modulo -->
+      <div class="btn-grid btn-grid-5" style="gap:6px;margin-bottom:8px">
+        <button class="cb sm" onclick="sCalc('pi')">π</button>
+        <button class="cb sm" onclick="sCalc('e')">e</button>
+        <button class="cb sm" onclick="sCalc('(')">(</button>
+        <button class="cb sm" onclick="sCalc(')')">)</button>
+        <button class="cb sm sp" onclick="sCalc('mod')">mod</button>
+      </div>
+
+      <!-- Pavé numérique principal (identique au mode classique) -->
+      <div class="btn-grid btn-grid-4">
+        <button class="cb sp" onclick="sCalc('AC')">AC</button>
+        <button class="cb sp" onclick="sCalc('+/-')">+/−</button>
+        <button class="cb sp" onclick="sCalc('%')">%</button>
+        <button class="cb op" onclick="sCalc('/')">÷</button>
+
+        <button class="cb" onclick="sCalc('7')">7</button>
+        <button class="cb" onclick="sCalc('8')">8</button>
+        <button class="cb" onclick="sCalc('9')">9</button>
+        <button class="cb op" onclick="sCalc('*')">×</button>
+
+        <button class="cb" onclick="sCalc('4')">4</button>
+        <button class="cb" onclick="sCalc('5')">5</button>
+        <button class="cb" onclick="sCalc('6')">6</button>
+        <button class="cb op" onclick="sCalc('-')">−</button>
+
+        <button class="cb" onclick="sCalc('1')">1</button>
+        <button class="cb" onclick="sCalc('2')">2</button>
+        <button class="cb" onclick="sCalc('3')">3</button>
+        <button class="cb op" onclick="sCalc('+')">+</button>
+
+        <button class="cb span2" onclick="sCalc('0')">0</button>
+        <button class="cb" onclick="sCalc('.')">.</button>
+        <button class="cb eq" onclick="sCalc('=')">=</button>
+
+        <button class="cb sp span2" onclick="sCalc('backspace')">⌫</button>
+      </div>
+    </div>
+
+    <!-- Historique scientifique -->
+    <div class="history-wrap" style="max-width:520px">
+      <div class="history-title">Historique</div>
+      <div class="history-list" id="s-history"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- MODE 3 : CONVERTISSEUR DE BASES                       -->
+  <!-- ===================================================== -->
+  <div class="mode" id="mode2">
+    <div class="base-wrap">
+      <div class="base-card">
+        <h6 style="color:var(--text2);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:16px">
+          Convertisseur de bases numériques
+        </h6>
+
+        <!-- Sélecteur du nombre de bits pour le complément à 2 -->
+        <div class="bits-toggle">
+          <span style="font-size:0.72rem;color:var(--text2);align-self:center;margin-right:6px">Bits :</span>
+          <button class="bits-btn"        onclick="setBits(8)"  id="bits8">8</button>
+          <button class="bits-btn active" onclick="setBits(16)" id="bits16">16</button>
+          <button class="bits-btn"        onclick="setBits(32)" id="bits32">32</button>
+          <button class="bits-btn"        onclick="setBits(64)" id="bits64">64</button>
+        </div>
+
+        <!-- Champ Décimal -->
+        <div class="base-field">
+          <div class="base-label">Décimal <span class="base-badge">Base 10</span></div>
+          <input class="base-input" id="b-dec" type="text" placeholder="0" oninput="convertBase('dec')">
+          <div class="base-error" id="e-dec"></div>
+        </div>
+
+        <!-- Champ Binaire (groupé par 4 bits) -->
+        <div class="base-field">
+          <div class="base-label">Binaire <span class="base-badge">Base 2</span></div>
+          <input class="base-input" id="b-bin" type="text" placeholder="0" oninput="convertBase('bin')">
+          <div class="base-error" id="e-bin"></div>
+        </div>
+
+        <!-- Champ Hexadécimal -->
+        <div class="base-field">
+          <div class="base-label">Hexadécimal <span class="base-badge">Base 16</span></div>
+          <input class="base-input" id="b-hex" type="text" placeholder="0" oninput="convertBase('hex')">
+          <div class="base-error" id="e-hex"></div>
+        </div>
+
+        <!-- Champ Octal -->
+        <div class="base-field">
+          <div class="base-label">Octal <span class="base-badge">Base 8</span></div>
+          <input class="base-input" id="b-oct" type="text" placeholder="0" oninput="convertBase('oct')">
+          <div class="base-error" id="e-oct"></div>
+        </div>
+
+        <!-- Complément à 2 (affiché seulement pour les négatifs) -->
+        <div class="complement-info" id="complement-info" style="display:none">
+          <strong>Complément à 2 :</strong> <span id="comp-val"></span><br>
+          <span style="color:var(--text2);font-size:0.68rem">Représentation négative en binaire signé</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================== -->
+  <!-- MODE 4 : CONVERTISSEUR D'UNITÉS                       -->
+  <!-- ===================================================== -->
+  <div class="mode" id="mode3">
+    <div class="unit-wrap">
+      <div class="unit-card">
+
+        <!-- Sélecteur de catégorie (Longueur, Masse, Température...) -->
+        <div class="cat-select-wrap">
+          <div class="cat-label">Catégorie</div>
+          <select class="unit-select" id="u-cat" onchange="loadCategory()">
+            <option value="length">Longueur</option>
+            <option value="mass">Masse</option>
+            <option value="temperature">Température</option>
+            <option value="speed">Vitesse</option>
+            <option value="area">Surface</option>
+            <option value="volume">Volume</option>
+            <option value="time">Temps</option>
+            <option value="data">Données numériques</option>
+            <option value="pressure">Pression</option>
+            <option value="energy">Énergie</option>
+            <option value="power">Puissance</option>
+            <option value="angle">Angle</option>
+            <option value="frequency">Fréquence</option>
+            <option value="force">Force</option>
+          </select>
+        </div>
+
+        <!-- Ligne "De [unité] ⇄ Vers [unité]" avec conversion bidirectionnelle -->
+        <div class="unit-row">
+          <div>
+            <div class="unit-label">De</div>
+            <select class="unit-select" id="u-from" onchange="convertUnits('from')" style="margin-bottom:8px"></select>
+            <input class="unit-input" id="u-val-from" type="number" value="1" oninput="convertUnits('from')">
+          </div>
+          <button class="swap-btn" onclick="swapUnits()">⇄</button>
+          <div>
+            <div class="unit-label">Vers</div>
+            <select class="unit-select" id="u-to" onchange="convertUnits('from')" style="margin-bottom:8px"></select>
+            <input class="unit-input" id="u-val-to" type="number" value="1" oninput="convertUnits('to')">
+          </div>
+        </div>
+      </div>
+
+      <!-- Tableau de référence des 18 préfixes SI -->
+      <div class="si-table-wrap">
+        <div class="si-title">Préfixes SI</div>
+        <div class="si-grid" id="si-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== FOOTER ===== -->
+  <footer>© 2026 MONSEIGNEUR (MrleXPro) — Tous droits réservés</footer>
+
+  <!-- Bootstrap JS (bundle inclut Popper) -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- Logique applicative -->
+  <script src="app.js"></script>
+
+</body>
+</html>

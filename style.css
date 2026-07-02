@@ -1,0 +1,531 @@
+/* ==========================================================================
+   CalcPro — Feuille de styles principale
+   Auteur : MONSEIGNEUR (MrleXPro)
+   ========================================================================== */
+
+
+/* --------------------------------------------------------------------------
+   VARIABLES CSS — palette de couleurs et tokens de design
+   -------------------------------------------------------------------------- */
+:root {
+  --bg:           #0d0d1a;          /* fond principal, quasi-noir bleuté       */
+  --bg2:          #12121f;          /* fond des cartes et de la barre d'onglets */
+  --violet:       #7c6ee6;          /* accent principal (boutons op, onglet actif) */
+  --blue:         #4f8ef7;          /* accent secondaire (bouton =, mémoire)   */
+  --card-border:  rgba(124,110,230,0.25); /* bordure subtile des cartes        */
+  --text:         #f0f0f0;          /* texte principal blanc cassé             */
+  --text2:        #9090b0;          /* texte secondaire gris-violet            */
+  --btn-num:      #1a1a2e;          /* fond boutons chiffres                   */
+  --btn-num-h:    #252545;          /* hover boutons chiffres                  */
+  --btn-op:       #7c6ee6;          /* fond boutons opérateurs                 */
+  --btn-op-h:     #6a5ed4;          /* hover boutons opérateurs                */
+  --btn-sp:       #2a1a3e;          /* fond boutons spéciaux (AC, backspace)   */
+  --btn-sp-h:     #3a2a5e;          /* hover boutons spéciaux                  */
+  --error:        #ff4d6d;          /* rouge erreur                            */
+  --success:      #4ade80;          /* vert succès (non utilisé visuellement)  */
+}
+
+
+/* --------------------------------------------------------------------------
+   RESET & BASE
+   -------------------------------------------------------------------------- */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+}
+
+/* Classe utilitaire pour forcer JetBrains Mono (chiffres, expressions) */
+.mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+
+/* --------------------------------------------------------------------------
+   TITRE PRINCIPAL
+   -------------------------------------------------------------------------- */
+.app-title {
+  font-family: 'Orbitron', sans-serif;
+  color: var(--violet);
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 1.2rem 0 0.8rem 0;
+  border-bottom: 1px solid rgba(124,110,230,0.2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+
+/* --------------------------------------------------------------------------
+   BARRE D'ONGLETS
+   -------------------------------------------------------------------------- */
+.tab-bar {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--card-border);
+  position: sticky;  /* reste visible en scrollant */
+  top: 0;
+  z-index: 100;
+  display: flex;
+  gap: 0;
+  padding: 0 8px;
+}
+
+.tab-btn {
+  background: none;
+  border: none;
+  color: var(--text2);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 14px 18px;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.2s;
+  white-space: nowrap;
+}
+
+/* Soulignement violet animé sous l'onglet actif */
+.tab-btn::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  right: 50%;
+  height: 2px;
+  background: var(--violet);
+  transition: left 0.2s, right 0.2s;
+  border-radius: 2px 2px 0 0;
+}
+
+.tab-btn.active        { color: var(--text); }
+.tab-btn.active::after { left: 8px; right: 8px; } /* s'étend sur toute la largeur */
+.tab-btn:hover         { color: var(--text); }
+
+
+/* --------------------------------------------------------------------------
+   SECTIONS DE MODE (un seul visible à la fois)
+   -------------------------------------------------------------------------- */
+.mode        { display: none; padding: 20px 12px 40px; }
+.mode.active { display: block; }
+
+
+/* --------------------------------------------------------------------------
+   CARTE CALCULATRICE
+   -------------------------------------------------------------------------- */
+.calc-card {
+  background: var(--bg2);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 20px;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+
+/* --------------------------------------------------------------------------
+   ÉCRAN D'AFFICHAGE
+   -------------------------------------------------------------------------- */
+.display-wrap {
+  background: #0a0a15;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end; /* expression en haut, résultat collé en bas */
+  align-items: flex-end;
+  word-break: break-all;     /* évite le débordement sur les longs nombres */
+}
+
+/* Ligne du haut : expression en cours (ex : "3 + 4 =") */
+.display-expr {
+  color: var(--text2);
+  font-size: 0.78rem;
+  min-height: 18px;
+  font-family: 'JetBrains Mono', monospace;
+  text-align: right;
+  margin-bottom: 4px;
+}
+
+/* Ligne principale : résultat affiché en grand */
+.display-result {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 2.4rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.1;
+  text-align: right;
+}
+
+/* Réduit la taille quand le nombre est long (> 12 caractères) */
+.display-result.small { font-size: 1.6rem; }
+
+/* Passe en rouge en cas d'erreur (racine négative, division par zéro, etc.) */
+.display-result.error { color: var(--error); font-size: 1.2rem; }
+
+
+/* --------------------------------------------------------------------------
+   GRILLES DE BOUTONS
+   -------------------------------------------------------------------------- */
+.btn-grid   { display: grid; gap: 8px; }
+.btn-grid-4 { grid-template-columns: repeat(4, 1fr); }
+.btn-grid-5 { grid-template-columns: repeat(5, 1fr); }
+
+/* Bouton de base (chiffres) */
+.cb {
+  background: var(--btn-num);
+  color: var(--text);
+  border: none;
+  border-radius: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1rem;
+  font-weight: 500;
+  padding: 16px 8px;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  line-height: 1;
+}
+.cb:hover  { background: var(--btn-num-h); }
+.cb:active { transform: scale(0.95); }    /* effet "press" au clic */
+
+/* Boutons opérateurs (÷ × − +) */
+.cb.op       { background: var(--btn-op); }
+.cb.op:hover { background: var(--btn-op-h); }
+
+/* Boutons spéciaux (AC, +/-, %, backspace) */
+.cb.sp       { background: var(--btn-sp); }
+.cb.sp:hover { background: var(--btn-sp-h); }
+
+/* Bouton égal : dégradé violet → bleu */
+.cb.eq       { background: linear-gradient(135deg, var(--violet), var(--blue)); font-size: 1.2rem; }
+.cb.eq:hover { filter: brightness(1.1); }
+
+/* Modificateurs de disposition */
+.cb.span2 { grid-column: span 2; }       /* bouton 0 et backspace occupent 2 colonnes */
+.cb.sm    { font-size: 0.72rem; padding: 12px 4px; } /* boutons sci réduits           */
+
+/* Boutons mémoire (MC MS MR M+ M-) */
+.cb.mem       { background: #1a2a3e; font-size: 0.7rem; padding: 10px 4px; }
+.cb.mem:hover { background: #22364e; }
+
+
+/* --------------------------------------------------------------------------
+   INDICATEUR MÉMOIRE (mode scientifique)
+   Affiche "M = 42" quand une valeur est en mémoire
+   -------------------------------------------------------------------------- */
+.mem-indicator {
+  font-size: 0.65rem;
+  color: var(--blue);
+  text-align: right;
+  margin-bottom: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  min-height: 14px;
+}
+
+
+/* --------------------------------------------------------------------------
+   BASCULE RAD / DEG (mode scientifique)
+   -------------------------------------------------------------------------- */
+.rad-deg-toggle {
+  display: inline-flex;
+  background: #0a0a15;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.rad-deg-toggle button {
+  background: none;
+  border: none;
+  color: var(--text2);
+  font-size: 0.72rem;
+  font-family: 'Inter', sans-serif;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.rad-deg-toggle button.active {
+  background: var(--violet);
+  color: var(--text);
+}
+
+
+/* --------------------------------------------------------------------------
+   HISTORIQUE DES CALCULS
+   -------------------------------------------------------------------------- */
+.history-wrap {
+  max-width: 440px;
+  margin: 16px auto 0;
+  background: var(--bg2);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+
+.history-title {
+  font-size: 0.72rem;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+.history-list {
+  max-height: 160px;
+  overflow-y: auto; /* défilement si plus de 10 entrées */
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Scrollbar discrète (webkit) */
+.history-list::-webkit-scrollbar       { width: 4px; }
+.history-list::-webkit-scrollbar-track { background: transparent; }
+.history-list::-webkit-scrollbar-thumb { background: var(--card-border); border-radius: 2px; }
+
+.history-item {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  color: var(--text2);
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(124,110,230,0.1);
+  text-align: right;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.history-item:hover  { color: var(--violet); }
+.history-item span   { color: var(--text); } /* résultat mis en avant */
+
+
+/* --------------------------------------------------------------------------
+   MODE 3 — CONVERTISSEUR DE BASES
+   -------------------------------------------------------------------------- */
+.base-wrap { max-width: 500px; margin: 0 auto; }
+
+.base-card {
+  background: var(--bg2);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.base-field { margin-bottom: 16px; }
+
+.base-label {
+  font-size: 0.72rem;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Pastille "Base 2 / 8 / 10 / 16" */
+.base-badge {
+  background: var(--btn-sp);
+  color: var(--violet);
+  font-size: 0.62rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.base-input {
+  background: #0a0a15;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.05rem;
+  padding: 10px 14px;
+  width: 100%;
+  transition: border-color 0.15s;
+  letter-spacing: 0.05em;
+}
+.base-input:focus   { outline: none; border-color: var(--violet); }
+.base-input.invalid { border-color: var(--error); } /* saisie hors-base */
+
+.base-error { color: var(--error); font-size: 0.72rem; margin-top: 4px; }
+
+/* Groupe de boutons 8 / 16 / 32 / 64 bits */
+.bits-toggle { display: flex; gap: 6px; margin-bottom: 16px; }
+
+.bits-btn {
+  background: var(--btn-num);
+  border: 1px solid var(--card-border);
+  color: var(--text2);
+  font-size: 0.72rem;
+  padding: 5px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+  font-family: 'Inter', sans-serif;
+}
+.bits-btn.active { background: var(--violet); color: var(--text); border-color: var(--violet); }
+
+/* Zone du complément à 2 (visible uniquement pour les négatifs) */
+.complement-info {
+  background: #0a0a15;
+  border: 1px solid rgba(124,110,230,0.15);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 0.75rem;
+  color: var(--text2);
+  font-family: 'JetBrains Mono', monospace;
+  margin-top: 12px;
+}
+.complement-info strong { color: var(--blue); }
+
+
+/* --------------------------------------------------------------------------
+   MODE 4 — CONVERTISSEUR D'UNITÉS
+   -------------------------------------------------------------------------- */
+.unit-wrap { max-width: 600px; margin: 0 auto; }
+
+.unit-card {
+  background: var(--bg2);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+/* Select stylé avec flèche SVG personnalisée */
+.unit-select {
+  background: #0a0a15;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.85rem;
+  padding: 8px 12px;
+  width: 100%;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%239090b0' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+.unit-select:focus { outline: none; border-color: var(--violet); }
+
+.unit-input {
+  background: #0a0a15;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.1rem;
+  padding: 10px 14px;
+  width: 100%;
+  transition: border-color 0.15s;
+}
+.unit-input:focus { outline: none; border-color: var(--violet); }
+
+/* Disposition : [De] [⇄] [Vers] sur une ligne */
+.unit-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+/* Bouton d'échange des unités */
+.swap-btn {
+  background: var(--btn-sp);
+  border: none;
+  color: var(--violet);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+  margin-top: 22px; /* alignement vertical avec les champs */
+}
+.swap-btn:hover { background: var(--btn-sp-h); transform: rotate(180deg); }
+
+.cat-select-wrap { margin-bottom: 16px; }
+.cat-label  { font-size: 0.72rem; color: var(--text2); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+.unit-label { font-size: 0.72rem; color: var(--text2); margin-bottom: 6px; }
+
+
+/* --------------------------------------------------------------------------
+   TABLEAU DES PRÉFIXES SI
+   -------------------------------------------------------------------------- */
+.si-table-wrap {
+  max-width: 600px;
+  margin: 16px auto 0;
+  background: var(--bg2);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.si-title {
+  font-size: 0.72rem;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 12px;
+}
+
+/* Grille flex des pastilles de préfixes */
+.si-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.si-pill {
+  background: #0a0a15;
+  border: 1px solid rgba(124,110,230,0.15);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 0.68rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text2);
+}
+.si-pill strong { color: var(--violet); } /* nom du préfixe */
+.si-pill span   { color: var(--blue); }   /* symbole (k, M, G...) */
+
+
+/* --------------------------------------------------------------------------
+   FOOTER
+   -------------------------------------------------------------------------- */
+footer {
+  color: #9090b0;
+  font-size: 0.8rem;
+  text-align: center;
+  padding: 1rem 0;
+  margin-top: 2rem;
+  border-top: 1px solid rgba(124,110,230,0.2);
+}
+
+
+/* --------------------------------------------------------------------------
+   RESPONSIVE — adaptations mobile (< 480px)
+   -------------------------------------------------------------------------- */
+@media (max-width: 480px) {
+  .tab-btn         { font-size: 0.7rem; padding: 12px 10px; }
+  .cb              { font-size: 0.85rem; padding: 13px 4px; }
+  .display-result  { font-size: 1.9rem; }
+
+  /* Sur mobile, la ligne De/⇄/Vers passe en colonne */
+  .unit-row        { grid-template-columns: 1fr; }
+  .swap-btn        { margin: 0 auto; transform: rotate(90deg); }
+  .swap-btn:hover  { transform: rotate(270deg); }
+}

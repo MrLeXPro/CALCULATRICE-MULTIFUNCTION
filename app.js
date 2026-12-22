@@ -617,7 +617,7 @@ const UNITS = {
       { k: 'h',         n: 'Heure',          si: '', f: 3600       },
       { k: 'j',         n: 'Jour',           si: '', f: 86400      },
       { k: 'sem',       n: 'Semaine',        si: '', f: 604800     },
-      { k: 'mois',      n: 'Mois (30.44 j)', si: '', f: 2629958.4  },
+      { k: 'mois',      n: 'Mois (30.44 j)', si: '', f: 31557600 / 12 },
       { k: 'a',         n: 'Année',          si: '', f: 31557600   },
       { k: 'déc',       n: 'Décennie',       si: '', f: 315576000  },
       { k: 'siècle',    n: 'Siècle',         si: '', f: 3155760000 },
@@ -657,8 +657,8 @@ const UNITS = {
       { k: 'atm',  n: 'Atmosphère standard',      si: '', f: 101325         },
       { k: 'at',   n: 'Atmosphère technique',     si: '', f: 98066.5        },
       { k: 'mmHg', n: 'Millimètre de mercure',    si: '', f: 133.322387415  },
-      { k: 'psi',  n: 'Livre/pouce² (psi)',       si: '', f: 6894.757       },
-      { k: 'ksi',  n: 'Kilopsi',                  si: '', f: 6894757        }
+      { k: 'psi',  n: 'Livre/pouce² (psi)',       si: '', f: 6894.757293168361 },
+      { k: 'ksi',  n: 'Kilopsi',                  si: '', f: 6894757.293168361 }
     ]
   },
 
@@ -693,8 +693,8 @@ const UNITS = {
       { k: 'MW',    n: 'Mégawatt',            si: '', f: 1e6        },
       { k: 'GW',    n: 'Gigawatt',            si: '', f: 1e9        },
       { k: 'CV',    n: 'Cheval-vapeur (metric)',si:'', f: 735.49875 },
-      { k: 'hp',    n: 'Horsepower (US)',     si: '', f: 745.69987  },
-      { k: 'BTU/h', n: 'BTU par heure',       si: '', f: 0.29307107 }
+      { k: 'hp',    n: 'Horsepower (US)',     si: '', f: 745.6998715822702 },
+      { k: 'BTU/h', n: 'BTU par heure',       si: '', f: 1055.05585262 / 3600 }
     ]
   },
 

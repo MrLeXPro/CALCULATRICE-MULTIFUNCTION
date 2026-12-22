@@ -22,433 +22,294 @@ function switchTab(i) {
 
 
 /* ==========================================================================
-   MODE 1 — CALCULATRICE CLASSIQUE
+   MOTEUR DE CALCUL — commun aux modes Classique et Scientifique
+   L'expression est gardée sous forme de liste d'éléments (nombres, opérateurs,
+   parenthèses). Une touche comme √, +/- ou % agit donc sur le dernier nombre
+   saisi, et pas sur toute l'expression.
+   Les calculs se font en BigNumber (64 chiffres) : 0.1 + 0.2 donne bien 0.3.
    ========================================================================== */
 
-/**
- * État interne de la calculatrice classique.
- * - expr       : chaîne de l'expression en cours de saisie (ex: "3+4")
- * - display    : texte affiché sur le grand écran
- * - lastResult : dernier résultat calculé (pour chaîner les opérations)
- * - justEval   : true juste après avoir appuyé sur =
- * - history    : tableau des 10 dernières opérations {expr, result}
- */
-let cState = {
-  expr:       '',
-  display:    '0',
-  lastResult: null,
-  justEval:   false,
-  history:    []
-};
+const M  = math.create(math.all, { number: 'BigNumber', precision: 64 });
+const PI = M.acos(M.bignumber(-1)); /* π avec 64 chiffres */
+const E  = M.exp(M.bignumber(1));   /* e avec 64 chiffres */
 
-/**
- * Point d'entrée unique pour tous les boutons de la calculatrice classique.
- * Appelé par onclick="cCalc('...')" dans index.html.
- * @param {string} v - Valeur du bouton pressé ('0'-'9', '+', '-', '*', '/', '.', '=', 'AC', 'backspace', '+/-', '%')
- */
-function cCalc(v) {
-  const s = cState;
+/** Texte affiché pour chaque opérateur */
+const SYMBOLS = { '+': ' + ', '-': ' − ', '*': ' × ', '/': ' ÷ ', '^': '^', 'mod': ' mod ', 'neg': '−', '(': '(', ')': ')' };
+/** Fonctions qu'on peut taper avant le nombre : √ puis 9 donne √(9) */
+const PREFIX  = { sin: 'sin', cos: 'cos', tan: 'tan', asin: 'sin⁻¹', acos: 'cos⁻¹', atan: 'tan⁻¹', log: 'log', ln: 'ln', sqrt: '√', cbrt: '∛', abs: 'abs' };
+const BINARY  = ['+', '-', '*', '/', '^', 'mod'];
 
-  /* --- AC : remise à zéro complète --- */
-  if (v === 'AC') {
-    s.expr = '';
-    s.display = '0';
-    s.lastResult = null;
-    s.justEval = false;
-  }
-
-  /* --- Backspace : efface le dernier caractère saisi --- */
-  else if (v === 'backspace') {
-    if (s.justEval) {
-      /* Après un =, backspace repart de zéro plutôt que d'effacer le résultat */
-      s.expr = '';
-      s.display = '0';
-      s.justEval = false;
-      updateCDisplay();
-      return;
-    }
-    s.expr = s.expr.slice(0, -1);
-    if (!s.expr) s.display = '0';
-  }
-
-  /* --- +/- : change le signe du dernier nombre saisi --- */
-  else if (v === '+/-') {
-    if (s.justEval && s.lastResult !== null) {
-      /* Après =, on inverse le résultat via math.js */
-      const neg = math.multiply(s.lastResult, -1);
-      s.display = formatNum(neg);
-      s.lastResult = neg;
-      s.expr = String(neg);
-      updateCDisplay();
-      return;
-    }
-    /* Sinon, on repère le dernier nombre dans l'expression et on l'inverse */
-    const m = s.expr.match(/(-?\d+\.?\d*)$/);
-    if (m) {
-      const n = parseFloat(m[1]) * -1;
-      s.expr = s.expr.slice(0, s.expr.length - m[1].length) + n;
-    }
-  }
-
-  /* --- % : divise la valeur courante par 100 via math.js --- */
-  else if (v === '%') {
-    try {
-      const val = math.evaluate(s.expr || '0');
-      const pct = math.divide(val, 100);
-      s.expr = String(pct);
-      s.display = formatNum(pct);
-    } catch (e) { /* expression invalide, on ignore */ }
-    updateCDisplay();
-    return;
-  }
-
-  /* --- = : évalue l'expression complète via math.evaluate() --- */
-  else if (v === '=') {
-    if (!s.expr) return;
-    try {
-      const res = math.evaluate(s.expr);
-      /* Ajout dans l'historique */
-      s.history.unshift({ expr: s.expr + ' =', result: formatNum(res) });
-      if (s.history.length > 10) s.history.pop();
-      renderCHistory();
-      s.display = formatNum(res);
-      s.lastResult = res;
-      s.expr = '';
-      s.justEval = true;
-    } catch (e) {
-      s.display = 'Erreur';
-      s.expr = '';
-    }
-    updateCDisplay();
-    return;
-  }
-
-  /* --- Chiffres et opérateurs (+, -, *, /) --- */
-  else {
-    const ops = ['+', '-', '*', '/'];
-    if (s.justEval && s.lastResult !== null) {
-      if (ops.includes(v)) {
-        /* Après =, si on tape un opérateur, on reprend depuis le résultat */
-        s.expr = String(s.lastResult) + v;
-      } else {
-        /* Nouveau chiffre → on repart d'une nouvelle expression */
-        s.expr = v;
-        s.display = v;
-      }
-      s.justEval = false;
-    } else {
-      s.expr += v;
-    }
-    s.display = s.expr;
-    s.justEval = false;
-  }
-
-  updateCDisplay();
+/** Crée une calculatrice. `p` est le préfixe des id HTML ('c' ou 's'). */
+function newCalc(p) {
+  return { p, toks: [], done: false, top: '', error: '', history: [], memory: null, angle: 'deg' };
 }
 
-/**
- * Met à jour le DOM de l'écran classique.
- * Réduit la police si le nombre dépasse 12 caractères.
- */
-function updateCDisplay() {
-  const s = cState;
-  const resEl = document.getElementById('c-result');
-  const exEl  = document.getElementById('c-expr');
-  exEl.textContent = s.expr;
-  resEl.textContent = s.display || '0';
-  resEl.className = 'display-result mono' + (String(s.display).length > 12 ? ' small' : '');
+/* --- Petits outils ------------------------------------------------------- */
+
+const last      = s => s.toks[s.toks.length - 1];
+const isNum     = t => !!t && t.type === 'num';
+const isOp      = (t, op) => !!t && t.type === 'op' && t.op === op;
+const isBinary  = t => !!t && t.type === 'op' && BINARY.includes(t.op);
+const isOperand = t => isNum(t) || isOp(t, ')');
+const op        = (o, auto) => ({ type: 'op', op: o, auto: !!auto });
+
+/** Nombre calculé (résultat, π, mémoire, √...). `label` est le texte affiché. */
+const fixed   = (value, label, kind) => ({ type: 'num', value, label, kind });
+const valueOf = t => t.value !== undefined ? t.value : M.bignumber(t.text.replace(/\.$/, ''));
+const openCount = s => s.toks.reduce((n, t) => n + (isOp(t, '(') ? 1 : isOp(t, ')') ? -1 : 0), 0);
+
+/** Vérifie un résultat et enlève les résidus d'arrondi. */
+function check(r) {
+  if (!M.isBigNumber(r) || !r.isFinite()) throw new Error('Calcul impossible');
+  return r.abs().lt('1e-55') ? M.bignumber(0) : r;
 }
 
-/**
- * Formate un nombre via math.js.
- * Passe en notation scientifique automatique si le nombre est très grand ou très petit.
- * @param {number|Object} n - Nombre ou objet math.js
- * @returns {string}
- */
+/** Formate un nombre pour l'écran (16 chiffres significatifs au maximum). */
 function formatNum(n) {
-  if (typeof n === 'number' && !isFinite(n)) return 'Erreur';
-  return math.format(n, { notation: 'auto', precision: 12 });
+  return M.format(n, { notation: 'auto', precision: 16, lowerExp: -7, upperExp: 16 });
 }
 
-/**
- * Re-génère la liste HTML de l'historique classique.
- */
-function renderCHistory() {
-  const el = document.getElementById('c-history');
-  el.innerHTML = cState.history
+/** Texte lisible d'une liste d'éléments. */
+function toText(toks) {
+  return toks.map((t, i) => {
+    if (!isNum(t)) return (t.fn ? PREFIX[t.fn] : '') + SYMBOLS[t.op];
+    const txt = t.label || t.text || formatNum(t.value);
+    return i > 0 && txt.startsWith('-') ? `(${txt})` : txt;
+  }).join('');
+}
+
+/** Calcule une liste d'éléments. Les opérateurs en trop à la fin sont ignorés. */
+function compute(toks, deg) {
+  toks = toks.slice();
+  while (toks.length && !isOperand(toks[toks.length - 1])) toks.pop();
+  if (!toks.length) return M.bignumber(0);
+  const scope = {};
+  let str = toks.map((t, i) => {
+    if (isNum(t)) { scope['v' + i] = valueOf(t); return 'v' + i; }
+    if (t.fn) { scope['f' + i] = x => FUNCTIONS[t.fn].run(M.bignumber(x), deg); return 'f' + i + '('; }
+    return t.op === 'neg' ? '-' : t.op === 'mod' ? ' mod ' : t.op;
+  }).join('');
+  const open = toks.reduce((n, t) => n + (isOp(t, '(') ? 1 : isOp(t, ')') ? -1 : 0), 0);
+  str += ')'.repeat(Math.max(0, open));
+  return check(M.evaluate(str, scope));
+}
+
+/** Position du début du dernier opérande (nombre ou groupe entre parenthèses), sinon -1. */
+function operandStart(toks) {
+  let i = toks.length - 1;
+  if (isNum(toks[i])) return i;
+  if (!isOp(toks[i], ')')) return -1;
+  for (let depth = 0; i >= 0; i--) {
+    if (isOp(toks[i], ')')) depth++;
+    if (isOp(toks[i], '(') && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** Ajoute un nombre calculé, avec un × automatique si besoin (2π = 2 × π). */
+function pushValue(s, tok) {
+  if (s.done) { s.toks = []; s.done = false; }
+  if (isOperand(last(s))) s.toks.push(op('*', true));
+  s.toks.push(tok);
+}
+
+function addHistory(s, expr, result) {
+  s.history.unshift({ expr, result });
+  if (s.history.length > 10) s.history.pop();
+  document.getElementById(s.p + '-history').innerHTML = s.history
     .map(h => `<div class="history-item"><span>${h.result}</span> &nbsp;(${h.expr})</div>`)
     .join('');
 }
 
+/* --- Fonctions scientifiques --------------------------------------------- */
 
-/* ==========================================================================
-   MODE 2 — CALCULATRICE SCIENTIFIQUE
-   ========================================================================== */
+const need = (ok, msg) => { if (!ok) throw new Error(msg); };
 
-/**
- * État interne de la calculatrice scientifique.
- * - memory    : valeur stockée en mémoire (M+, M-, MR, MS, MC)
- * - hasMemory : true si une valeur est en mémoire (affiche l'indicateur)
- * - angle     : 'deg' ou 'rad' — unité pour les fonctions trigo
- * - pendingFn : utilisé pour xʸ (en attente de l'exposant)
- */
-let sState = {
-  expr:       '',
-  display:    '0',
-  lastResult: null,
-  justEval:   false,
-  memory:     0,
-  hasMemory:  false,
-  angle:      'deg',
-  history:    [],
-  pendingFn:  null
+/** Chaque fonction : texte affiché + calcul. `deg` vaut true en mode degrés. */
+const FUNCTIONS = {
+  sin:  { label: x => `sin(${x})`, run: (v, deg) => M.sin(toRad(v, deg)) },
+  cos:  { label: x => `cos(${x})`, run: (v, deg) => M.cos(toRad(v, deg)) },
+  tan:  { label: x => `tan(${x})`, run: (v, deg) => {
+    const c = M.cos(toRad(v, deg));
+    need(c.abs().gt('1e-50'), 'Tangente non définie');
+    return M.divide(M.sin(toRad(v, deg)), c);
+  } },
+  asin: { label: x => `sin⁻¹(${x})`, run: (v, deg) => { need(v.abs().lte(1), 'Valeur entre -1 et 1'); return fromRad(M.asin(v), deg); } },
+  acos: { label: x => `cos⁻¹(${x})`, run: (v, deg) => { need(v.abs().lte(1), 'Valeur entre -1 et 1'); return fromRad(M.acos(v), deg); } },
+  atan: { label: x => `tan⁻¹(${x})`, run: (v, deg) => fromRad(M.atan(v), deg) },
+  log:  { label: x => `log(${x})`,  run: v => { need(v.gt(0), 'Log d\'un nombre négatif ou nul'); return M.log10(v); } },
+  ln:   { label: x => `ln(${x})`,   run: v => { need(v.gt(0), 'Log d\'un nombre négatif ou nul'); return M.log(v); } },
+  sqrt: { label: x => `√(${x})`,    run: v => { need(v.gte(0), 'Racine d\'un nombre négatif'); return M.sqrt(v); } },
+  cbrt: { label: x => `∛(${x})`,    run: v => M.cbrt(v) },
+  sq:   { label: x => `(${x})²`,    run: v => M.pow(v, 2) },
+  cube: { label: x => `(${x})³`,    run: v => M.pow(v, 3) },
+  fact: { label: x => `(${x})!`,    run: v => { need(v.isInteger() && v.gte(0) && v.lte(1000), 'Entier entre 0 et 1000'); return M.factorial(v); } },
+  abs:  { label: x => `|${x}|`,     run: v => M.abs(v) }
 };
+const toRad   = (v, deg) => deg ? M.divide(M.multiply(v, PI), 180) : v;
+const fromRad = (v, deg) => deg ? M.divide(M.multiply(v, 180), PI) : v;
 
-/**
- * Bascule entre degrés et radians pour les fonctions trigonométriques.
- * @param {string} a - 'deg' ou 'rad'
- */
+/* --- Traitement d'une touche ---------------------------------------------- */
+
+function press(s, v) {
+  s.error = '';
+  try { handleKey(s, v); }
+  catch (e) { s.toks = []; s.done = false; s.top = e.message || ''; s.error = 'Erreur'; }
+  render(s);
+}
+
+function handleKey(s, v) {
+  const t = last(s);
+  if (v !== '=') s.top = '';
+
+  /* Chiffres et point décimal */
+  if (/^[0-9.]$/.test(v)) {
+    if (s.done) { s.toks = []; s.done = false; }
+    let cur = last(s);
+    /* Taper un chiffre après √9 remplace ce résultat ; après π, on multiplie */
+    if (isNum(cur) && cur.kind === 'fn') { s.toks.pop(); cur = last(s); }
+    if (!isNum(cur) || cur.value !== undefined) {
+      if (isOperand(cur)) s.toks.push(op('*', true));
+      cur = { type: 'num', text: '' };
+      s.toks.push(cur);
+    }
+    if (v === '.') { if (!cur.text.includes('.')) cur.text = (cur.text || '0') + '.'; }
+    else if (/^-?0$/.test(cur.text)) cur.text = cur.text.replace('0', v);
+    else if (cur.text.length < 40) cur.text += v;
+  }
+
+  /* Opérateurs */
+  else if (BINARY.includes(v) || v === 'pow') {
+    const o = v === 'pow' ? '^' : v;
+    s.done = false;
+    if (isOperand(t)) s.toks.push(op(o));
+    else if (o === '-' && !isOp(t, 'neg') && !isOp(t, '-') && !isOp(t, '+')) s.toks.push(op('neg'));
+    else if (t && !isOp(t, '(')) {
+      /* Deux opérateurs de suite : le dernier remplace le précédent */
+      while (last(s) && last(s).type === 'op' && !isOperand(last(s)) && !isOp(last(s), '(')) s.toks.pop();
+      if (isOperand(last(s))) s.toks.push(op(o));
+    }
+  }
+
+  else if (v === '(') {
+    if (s.done) { s.toks = []; s.done = false; }
+    if (isOperand(last(s))) s.toks.push(op('*', true));
+    s.toks.push(op('('));
+  }
+  else if (v === ')') {
+    if (openCount(s) > 0 && isOperand(t)) s.toks.push(op(')'));
+  }
+
+  else if (v === 'AC') { s.toks = []; s.done = false; }
+
+  else if (v === 'backspace') {
+    if (s.done) { s.toks = []; s.done = false; }
+    else if (isNum(t) && t.value === undefined && t.text.replace('-', '').length > 1) t.text = t.text.slice(0, -1);
+    else {
+      s.toks.pop();
+      if (last(s) && last(s).auto) s.toks.pop();
+    }
+  }
+
+  /* Changement de signe du dernier nombre */
+  else if (v === '+/-') {
+    if (isNum(t) && t.value === undefined) t.text = t.text.startsWith('-') ? t.text.slice(1) : '-' + t.text;
+    else {
+      const i = operandStart(s.toks);
+      if (i < 0) return;
+      const r = M.unaryMinus(compute(s.toks.slice(i), s.angle === 'deg'));
+      s.toks.splice(i, s.toks.length, fixed(r, null, s.done ? undefined : 'fn'));
+    }
+  }
+
+  /* Pourcentage : 200 + 10 % = 220, mais 50 × 10 % = 5 */
+  else if (v === '%') {
+    const i = operandStart(s.toks);
+    if (i < 0) return;
+    const text = toText(s.toks.slice(i));
+    let r = M.divide(compute(s.toks.slice(i), s.angle === 'deg'), 100);
+    const before = s.toks[i - 1];
+    if (isOp(before, '+') || isOp(before, '-')) {
+      let from = i - 1, depth = 0;
+      while (from > 0) {
+        const x = s.toks[from - 1];
+        if (isOp(x, ')')) depth++;
+        if (isOp(x, '(') && depth-- === 0) break;
+        from--;
+      }
+      r = M.multiply(compute(s.toks.slice(from, i - 1), s.angle === 'deg'), r);
+    }
+    const alone = i === 0;
+    s.toks.splice(i, s.toks.length, fixed(check(r), alone ? null : text + '%', 'fn'));
+    s.done = false;
+    if (alone) s.top = text + '%';
+  }
+
+  /* Constantes */
+  else if (v === 'pi') pushValue(s, fixed(PI, 'π'));
+  else if (v === 'e')  pushValue(s, fixed(E, 'e'));
+
+  /* Mémoire */
+  else if (v === 'MC') s.memory = null;
+  else if (v === 'MR') { if (s.memory !== null) pushValue(s, fixed(s.memory)); }
+  else if (v === 'MS') s.memory = compute(s.toks, s.angle === 'deg');
+  else if (v === 'M+') s.memory = M.add(s.memory || M.bignumber(0), compute(s.toks, s.angle === 'deg'));
+  else if (v === 'M-') s.memory = M.subtract(s.memory || M.bignumber(0), compute(s.toks, s.angle === 'deg'));
+
+  /* Fonctions : appliquées au dernier nombre ou à la dernière parenthèse */
+  else if (FUNCTIONS[v]) {
+    const i = operandStart(s.toks);
+    if (i < 0) {
+      if (PREFIX[v]) s.toks.push({ type: 'op', op: '(', fn: v });
+      return;
+    }
+    const part  = s.toks.slice(i);
+    const inner = isOp(part[0], '(') && !part[0].fn ? toText(part.slice(1, -1)) : toText(part);
+    const label = FUNCTIONS[v].label(inner);
+    const r     = check(FUNCTIONS[v].run(compute(part, s.angle === 'deg'), s.angle === 'deg'));
+    addHistory(s, label, formatNum(r));
+    s.toks.splice(i, s.toks.length, fixed(r, i === 0 ? null : label, 'fn'));
+    s.done = false;
+    if (i === 0) s.top = label;
+  }
+
+  /* Égal */
+  else if (v === '=') {
+    if (!s.toks.length || s.done) return;
+    while (s.toks.length && !isOperand(last(s))) s.toks.pop();
+    if (!s.toks.length) return;
+    while (openCount(s) > 0) s.toks.push(op(')'));
+    const text = toText(s.toks) + ' =';
+    const r    = compute(s.toks, s.angle === 'deg');
+    addHistory(s, text, formatNum(r));
+    s.top  = text;
+    s.toks = [fixed(r)];
+    s.done = true;
+  }
+}
+
+/** Met à jour l'écran. */
+function render(s) {
+  const text  = s.error || toText(s.toks) || '0';
+  const resEl = document.getElementById(s.p + '-result');
+  document.getElementById(s.p + '-expr').textContent = s.top;
+  resEl.textContent = text;
+  resEl.className   = 'display-result mono' + (s.error ? ' error' : '') + (text.length > 12 ? ' small' : '');
+  if (s.p === 's') document.getElementById('s-mem-ind').textContent = s.memory === null ? '' : `M = ${formatNum(s.memory)}`;
+}
+
+/* --- Les deux calculatrices (appelées par les onclick de index.html) ------ */
+
+const cState = newCalc('c');
+const sState = newCalc('s');
+function cCalc(v) { press(cState, v); }
+function sCalc(v) { press(sState, v); }
+
+/** Bascule entre degrés et radians. */
 function setAngle(a) {
   sState.angle = a;
   document.getElementById('btn-deg').classList.toggle('active', a === 'deg');
   document.getElementById('btn-rad').classList.toggle('active', a === 'rad');
-}
-
-/**
- * Point d'entrée unique pour la calculatrice scientifique.
- * Gère les mêmes touches que cCalc() + mémoire + fonctions scientifiques.
- * @param {string} v - Identifiant du bouton
- */
-function sCalc(v) {
-  const s = sState;
-  const ops    = ['+', '-', '*', '/'];
-  const mathFns = ['sin','cos','tan','asin','acos','atan','log','ln','sqrt','cbrt','sq','cube','pow','fact','abs'];
-  const memOps = ['MC', 'MS', 'MR', 'M+', 'M-'];
-
-  /* ---- MÉMOIRE ---- */
-  if (memOps.includes(v)) {
-    /* Évalue l'expression courante pour obtenir la valeur à mémoriser */
-    const cur = (() => {
-      try { return math.evaluate(s.expr || '0'); }
-      catch (e) { return s.lastResult || 0; }
-    })();
-
-    if      (v === 'MC') { s.memory = 0; s.hasMemory = false; }
-    else if (v === 'MS') { s.memory = cur; s.hasMemory = true; }
-    else if (v === 'MR') { s.expr += String(s.memory); s.display = s.expr; }
-    else if (v === 'M+') { s.memory = math.add(s.memory, cur); s.hasMemory = true; }
-    else if (v === 'M-') { s.memory = math.subtract(s.memory, cur); s.hasMemory = true; }
-
-    /* Met à jour l'indicateur "M = xxx" au-dessus de l'écran */
-    document.getElementById('s-mem-ind').textContent =
-      s.hasMemory ? `M = ${formatNum(s.memory)}` : '';
-    updateSDisplay();
-    return;
-  }
-
-  /* ---- AC --- */
-  if (v === 'AC') {
-    s.expr = ''; s.display = '0'; s.lastResult = null;
-    s.justEval = false; s.pendingFn = null;
-    updateSDisplay(); return;
-  }
-
-  /* ---- Backspace ---- */
-  if (v === 'backspace') {
-    if (s.justEval) { s.expr = ''; s.display = '0'; s.justEval = false; updateSDisplay(); return; }
-    s.expr = s.expr.slice(0, -1);
-    if (!s.expr) s.display = '0';
-    updateSDisplay(); return;
-  }
-
-  /* ---- +/- ---- */
-  if (v === '+/-') {
-    if (s.justEval && s.lastResult !== null) {
-      const neg = math.multiply(s.lastResult, -1);
-      s.display = formatNum(neg); s.lastResult = neg; s.expr = String(neg);
-      updateSDisplay(); return;
-    }
-    const m = s.expr.match(/(-?\d+\.?\d*)$/);
-    if (m) s.expr = s.expr.slice(0, s.expr.length - m[1].length) + (parseFloat(m[1]) * -1);
-    updateSDisplay(); return;
-  }
-
-  /* ---- % ---- */
-  if (v === '%') {
-    try {
-      const val = math.evaluate(s.expr || '0');
-      const p   = math.divide(val, 100);
-      s.expr = String(p); s.display = formatNum(p);
-    } catch (e) { /* ignore */ }
-    updateSDisplay(); return;
-  }
-
-  /* ---- Constante π ---- */
-  if (v === 'pi') {
-    const piStr = String(math.pi);
-    s.expr = s.justEval ? piStr : s.expr + piStr;
-    s.justEval = false; s.display = s.expr;
-    updateSDisplay(); return;
-  }
-
-  /* ---- Constante e ---- */
-  if (v === 'e') {
-    const eStr = String(math.e);
-    s.expr = s.justEval ? eStr : s.expr + eStr;
-    s.justEval = false; s.display = s.expr;
-    updateSDisplay(); return;
-  }
-
-  /* ---- Parenthèses ---- */
-  if (v === '(' || v === ')') {
-    if (s.justEval) { s.expr = v; s.justEval = false; }
-    else s.expr += v;
-    s.display = s.expr;
-    updateSDisplay(); return;
-  }
-
-  /* ---- mod : reste de la division euclidienne (opérateur %) ---- */
-  if (v === 'mod') {
-    if (s.justEval && s.lastResult !== null) s.expr = String(s.lastResult);
-    s.expr += '%';
-    s.justEval = false; s.display = s.expr;
-    updateSDisplay(); return;
-  }
-
-  /* ---- FONCTIONS SCIENTIFIQUES (unaires) ---- */
-  if (mathFns.includes(v)) {
-    let base = s.justEval && s.lastResult !== null ? String(s.lastResult) : s.expr;
-    if (!base) base = '0';
-
-    try {
-      const val   = math.evaluate(base);
-      const isDeg = s.angle === 'deg';
-      let res;
-
-      /* Trigonométrie directe — math.js accepte les objets unit pour les degrés */
-      if      (v === 'sin')  res = isDeg ? math.sin(math.unit(val, 'deg')) : math.sin(val);
-      else if (v === 'cos')  res = isDeg ? math.cos(math.unit(val, 'deg')) : math.cos(val);
-      else if (v === 'tan')  res = isDeg ? math.tan(math.unit(val, 'deg')) : math.tan(val);
-
-      /* Trigonométrie inverse — résultat converti en degrés si mode DEG */
-      else if (v === 'asin') { const r = math.asin(val); res = isDeg ? math.multiply(r, 180 / math.pi) : r; }
-      else if (v === 'acos') { const r = math.acos(val); res = isDeg ? math.multiply(r, 180 / math.pi) : r; }
-      else if (v === 'atan') { const r = math.atan(val); res = isDeg ? math.multiply(r, 180 / math.pi) : r; }
-
-      /* Logarithmes */
-      else if (v === 'log')  res = math.log10(val);           /* log en base 10 */
-      else if (v === 'ln')   res = math.log(val);             /* logarithme naturel */
-
-      /* Racines */
-      else if (v === 'sqrt') {
-        if (val < 0) throw new Error('Racine d\'un nombre négatif');
-        res = math.sqrt(val);
-      }
-      else if (v === 'cbrt') res = math.cbrt(val);            /* racine cubique */
-
-      /* Puissances */
-      else if (v === 'sq')   res = math.pow(val, 2);          /* x² */
-      else if (v === 'cube') res = math.pow(val, 3);          /* x³ */
-      else if (v === 'pow') {
-        /* xʸ : on insère "^" dans l'expression et on attend la saisie de l'exposant */
-        s.pendingFn = 'pow';
-        s.expr      = String(val) + '^';
-        s.display   = s.expr;
-        s.justEval  = false;
-        updateSDisplay();
-        return;
-      }
-
-      /* Factorielle — math.factorial() n'accepte que les entiers positifs */
-      else if (v === 'fact') {
-        if (!Number.isInteger(Number(val)) || val < 0)
-          throw new Error('Factorielle non entier positif');
-        res = math.factorial(Number(val));
-      }
-
-      /* Valeur absolue */
-      else if (v === 'abs')  res = math.abs(val);
-
-      /* Label pour l'historique */
-      const label =
-        v === 'sq'   ? `(${formatNum(val)})²` :
-        v === 'cube' ? `(${formatNum(val)})³` :
-                       `${v}(${formatNum(val)})`;
-
-      s.history.unshift({ expr: label, result: formatNum(res) });
-      if (s.history.length > 10) s.history.pop();
-      renderSHistory();
-
-      s.display    = formatNum(res);
-      s.lastResult = res;
-      s.expr       = String(res);
-      s.justEval   = true;
-
-    } catch (err) {
-      /* Affiche l'erreur en rouge 1,5 s puis revient à la normale */
-      const resEl = document.getElementById('s-result');
-      resEl.textContent = err.message || 'Erreur';
-      resEl.className   = 'display-result mono error';
-      setTimeout(() => { resEl.className = 'display-result mono'; }, 1500);
-      s.expr = ''; s.justEval = false;
-    }
-
-    updateSDisplay(); return;
-  }
-
-  /* ---- = : évaluation de l'expression complète via math.evaluate() ---- */
-  if (v === '=') {
-    if (!s.expr) return;
-    try {
-      const res = math.evaluate(s.expr);
-      s.history.unshift({ expr: s.expr + ' =', result: formatNum(res) });
-      if (s.history.length > 10) s.history.pop();
-      renderSHistory();
-      s.display = formatNum(res); s.lastResult = res; s.expr = ''; s.justEval = true;
-    } catch (err) {
-      const resEl = document.getElementById('s-result');
-      resEl.textContent = err.message || 'Erreur';
-      resEl.className   = 'display-result mono error';
-      setTimeout(() => { resEl.className = 'display-result mono'; }, 1500);
-      s.expr = '';
-    }
-    updateSDisplay(); return;
-  }
-
-  /* ---- Chiffres et opérateurs --- */
-  if (s.justEval && s.lastResult !== null) {
-    s.expr     = ops.includes(v) ? String(s.lastResult) + v : v;
-    s.justEval = false;
-  } else {
-    s.expr += v;
-  }
-  s.display  = s.expr;
-  s.justEval = false;
-  updateSDisplay();
-}
-
-/**
- * Met à jour le DOM de l'écran scientifique.
- * Ne touche pas à l'affichage si la classe "error" est en cours (laisser le rouge visible).
- */
-function updateSDisplay() {
-  const s     = sState;
-  const resEl = document.getElementById('s-result');
-  const exEl  = document.getElementById('s-expr');
-  if (resEl.className.includes('error')) return;
-  exEl.textContent  = s.expr;
-  resEl.textContent = s.display || '0';
-  resEl.className   = 'display-result mono' + (String(s.display).length > 12 ? ' small' : '');
-}
-
-/**
- * Re-génère la liste HTML de l'historique scientifique.
- */
-function renderSHistory() {
-  const el = document.getElementById('s-history');
-  el.innerHTML = sState.history
-    .map(h => `<div class="history-item"><span>${h.result}</span> &nbsp;(${h.expr})</div>`)
-    .join('');
 }
 
 
@@ -457,27 +318,19 @@ function renderSHistory() {
    ========================================================================== */
 
 document.addEventListener('keydown', function (e) {
-  /* Détecte le mode actif (0 = classique, 1 = scientifique) */
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const mode = [...document.querySelectorAll('.mode')].findIndex(m => m.classList.contains('active'));
   if (mode > 1) return; /* pas de saisie clavier pour les convertisseurs */
 
-  const fn = mode === 0 ? cCalc : sCalc;
-  const k  = e.key;
+  /* La virgule du clavier français compte comme un point */
+  const map = { ',': '.', 'Enter': '=', 'Escape': 'AC', 'Backspace': 'backspace', 'Delete': 'AC' };
+  const v   = map[e.key] || e.key;
+  const ok  = /^[0-9.+\-*/=%]$/.test(v) || v === 'AC' || v === 'backspace' || (mode === 1 && /^[()^]$/.test(v));
+  if (!ok) return;
 
-  if (k >= '0' && k <= '9') fn(k);
-  else if (k === '+') fn('+');
-  else if (k === '-') fn('-');
-  else if (k === '*') fn('*');
-  else if (k === '/') { e.preventDefault(); fn('/'); } /* évite la recherche rapide du navigateur */
-  else if (k === '.') fn('.');
-  else if (k === 'Enter' || k === '=') fn('=');
-  else if (k === 'Escape')    fn('AC');
-  else if (k === 'Backspace') fn('backspace');
-  else if (k === '%') fn('%');
-  else if (mode === 1) {
-    if (k === '(') fn('(');
-    if (k === ')') fn(')');
-  }
+  /* Sans ça, Entrée appuie aussi sur le dernier bouton cliqué */
+  e.preventDefault();
+  (mode === 0 ? cCalc : sCalc)(v);
 });
 
 
@@ -536,7 +389,7 @@ function groupBits(bin) {
 function convertBase(from) {
   const ids    = { dec: 'b-dec', bin: 'b-bin', hex: 'b-hex', oct: 'b-oct' };
   const errors = { dec: 'e-dec', bin: 'e-bin', hex: 'e-hex', oct: 'e-oct' };
-  const val    = document.getElementById(ids[from]).value.trim();
+  const val    = document.getElementById(ids[from]).value.replace(/\s+/g, ''); /* accepte les espaces */
 
   /* Réinitialise les messages d'erreur et bordures invalides */
   Object.keys(ids).forEach(k => {
@@ -593,10 +446,14 @@ function convertBase(from) {
   /* Complément à 2 — uniquement pour les négatifs et sur le nombre de bits sélectionné */
   if (intVal < 0n) {
     const bits     = BigInt(bitsMode);
-    const twosComp = (2n ** bits + intVal).toString(2).padStart(Number(bits), '0');
-    const grouped  = twosComp.match(/.{1,4}/g).join(' ');
     document.getElementById('complement-info').style.display = 'block';
-    document.getElementById('comp-val').textContent = `${grouped}  (${bitsMode} bits)`;
+    if (intVal < -(2n ** (bits - 1n))) {
+      document.getElementById('comp-val').textContent = `nombre trop grand pour ${bitsMode} bits`;
+    } else {
+      const twosComp = (2n ** bits + intVal).toString(2).padStart(Number(bits), '0');
+      const grouped  = twosComp.match(/.{1,4}/g).join(' ');
+      document.getElementById('comp-val').textContent = `${grouped}  (${bitsMode} bits)`;
+    }
   } else {
     document.getElementById('complement-info').style.display = 'none';
   }
@@ -696,7 +553,7 @@ const UNITS = {
       { k: 'm/s',  n: 'Mètre/seconde',       si: '', f: 1          },
       { k: 'km/h', n: 'Kilomètre/heure',     si: '', f: 1 / 3.6    },
       { k: 'mph',  n: 'Miles/heure',         si: '', f: 0.44704    },
-      { k: 'kn',   n: 'Nœud',               si: '', f: 0.514444   },
+      { k: 'kn',   n: 'Nœud',               si: '', f: 1852 / 3600 },
       { k: 'ft/s', n: 'Pied/seconde',        si: '', f: 0.3048     },
       { k: 'Mach', n: 'Mach (à 20°C)',       si: '', f: 343        },
       { k: 'c',    n: 'Vitesse de la lumière',si:'', f: 299792458  }
